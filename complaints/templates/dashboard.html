@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+<style>
+
+.card{
+transition:0.3s;
+}
+
+.card:hover{
+transform:scale(1.05);
+}
+
+</style>
+
+<title>HelpDeskPro Dashboard</title>
+
+<h3 class="mb-6">
+Welcome, {{ request.user.username }} 👋
+</h3>
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+
+</head>
+
+<body class="bg-light">
+
+<!-- NAVBAR -->
+
+<nav class="navbar navbar-dark bg-dark navbar-expand-lg">
+
+<div class="container-fluid">
+
+<a class="navbar-brand">HelpDeskPro</a>
+
+<div>
+
+<a class="btn btn-light me-2" href="/">Dashboard</a>
+
+<a class="btn btn-warning me-2" href="/submit/">Submit Complaint</a>
+
+<a class="btn btn-info me-2" href="/track/">Track Complaint</a>
+
+<form action="/logout/" method="POST" style="display:inline;">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-danger">Logout</button>
+</form>
+
+</div>
+
+</div>
+
+</nav>
+
+
+<div class="container mt-5">
+
+<h2 class="mb-4">Complaint Dashboard</h2>
+
+<!-- STATS CARDS -->
+
+<div class="row mb-4">
+
+<div class="col-md-4">
+<a href="/pending/" style="text-decoration:none">
+<div class="card bg-warning text-dark shadow">
+<div class="card-body">
+<h5>Pending</h5>
+<h3>{{ pending }}</h3>
+</div>
+</div>
+</a>
+</div>
+
+
+<div class="col-md-4">
+<a href="/progress/" style="text-decoration:none">
+<div class="card bg-primary text-white shadow">
+<div class="card-body">
+<h5>In Progress</h5>
+<h3>{{ in_progress }}</h3>
+</div>
+</div>
+</a>
+</div>
+
+<div class="col-md-4">
+<a href="/resolved/" style="text-decoration:none">
+<div class="card bg-success text-white shadow">
+<div class="card-body">
+<h5>Resolved</h5>
+<h3>{{ resolved }}</h3>
+</div>
+</div>
+</a>
+</div>
+
+</div>
+
+<!-- DOUGHNUT CHART -->
+<div class="card shadow mt-4">
+
+<div class="card-body text-center">
+
+<h5 class="mb-3">Complaint Analytics</h5>
+
+<div style="width:300px; height:300px; margin:auto;">
+<canvas id="complaintChart"></canvas>
+</div>
+
+</div>
+
+</div>
+
+
+<!-- SEARCH -->
+<div class="row mb-4">
+
+<div class="col-md-6">
+
+<form method="GET" class="d-flex">
+    <input type="text" name="search" class="form-control me-2" placeholder="Search complaint title...">
+    <button type="submit" class="btn btn-dark">Search</button>
+</form>
+
+</div>
+
+</div>
+
+<h5 class="mb-3">Complaint List</h5>
+
+<!-- TABLE -->
+
+<div class="card shadow">
+
+<div class="card-body">
+
+<h4>All Complaints</h4>
+
+<div class="table-responsive">
+
+<table class="table table-hover">
+
+<thead class="table-dark">
+
+<tr>
+
+<th>ID</th>
+<th>Title</th>
+<th>Status</th>
+<th>User</th>
+<th>Date</th>
+<th>Actions</th>
+
+</tr>
+
+</thead>
+
+<tbody>
+
+{% for complaint in complaints %}
+
+<tr>
+
+<td>{{ complaint.id }}</td>
+
+<td>{{ complaint.title }}</td>
+
+<td>
+{% if complaint.status == "Pending" %}
+<span class="badge bg-warning text-dark">Pending</span>
+
+{% elif complaint.status == "In Progress" %}
+<span class="badge bg-primary">In Progress</span>
+
+{% elif complaint.status == "Resolved" %}
+<span class="badge bg-success">Resolved</span>
+
+{% else %}
+{{ complaint.status }}
+{% endif %}
+</td>
+
+<td>{{ complaint.created_by.username }}</td>
+
+<td>{{ complaint.created_at }}</td>
+
+<td>
+
+{% if complaint.status != "Resolved" %}
+<a href="/update/{{ complaint.id }}/" class="btn btn-primary btn-sm">Update</a>
+{% endif %}
+
+<a href="/delete/{{ complaint.id }}/" class="btn btn-danger btn-sm">Delete</a>
+
+</td>
+
+</tr>
+
+{% endfor %}
+
+</tbody>
+
+</table>
+
+</div>
+
+</div>
+
+</div>
+
+
+<!-- PAGINATION -->
+   <nav class="mt-4">
+    <ul class="pagination justify-content-center">
+
+        <!-- Previous Button -->
+        {% if complaints.has_previous %}
+            <li class="page-item">
+                <a class="page-link" href="?page={{ complaints.previous_page_number }}">«</a>
+            </li>
+        {% endif %}
+
+        <!-- Page Numbers -->
+        {% for num in complaints.paginator.page_range %}
+            
+            {% if complaints.number == num %}
+                <li class="page-item active">
+                    <span class="page-link">{{ num }}</span>
+                </li>
+            {% else %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ num }}">{{ num }}</a>
+                </li>
+            {% endif %}
+
+        {% endfor %}
+
+        <!-- Next Button -->
+        {% if complaints.has_next %}
+            <li class="page-item">
+                <a class="page-link" href="?page={{ complaints.next_page_number }}">»</a>
+            </li>
+        {% endif %}
+
+    </ul>
+</nav>
+
+</div>
+
+</div>
+
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+
+document.addEventListener("DOMContentLoaded", function(){
+
+const pending = Number("{{ pending }}");
+const in_progress = Number("{{ in_progress }}");
+const resolved = Number("{{ resolved }}");
+
+const canvas = document.getElementById("complaintChart");
+
+if(canvas){
+
+const ctx = canvas.getContext("2d");
+
+new Chart(ctx,{
+type:"doughnut",
+
+data:{
+labels:["Pending","In Progress","Resolved"],
+
+datasets:[{
+data:[pending,in_progress,resolved],
+
+backgroundColor:[
+"#ffc107",
+"#0dcaf0",
+"#198754"
+]
+}]
+},
+
+options:{
+responsive:true,
+cutout:"60%"
+}
+
+});
+
+}
+
+});
+
+</script>
+
+<footer class="text-center mt-5 p-3 bg-dark text-white">
+
+HelpDeskPro © 2026 | Complaint Management System
+
+</footer>
+</body>
+</html>
